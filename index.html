@@ -1,0 +1,1368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>CrossFit Clock</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#000000" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="CFC" />
+<meta name="mobile-web-app-capable" content="yes" />
+
+<!-- Icons -->
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #000000;
+    --fg: #e8f5ff;
+    --dim: #5b6478;
+    --cyan: #00f0ff;
+    --cyan-soft: #4ff7ff;
+    --magenta: #ff2bd6;
+    --magenta-soft: #ff7fe6;
+    --warn: #ffd400;
+    --grid: rgba(0, 240, 255, 0.07);
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  * { box-sizing: border-box; }
+  html, body, #root {
+    margin: 0; padding: 0;
+    min-height: 100%;
+    background: #0a0a10;
+    color: var(--fg);
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(0,240,255,0.07) 0%, transparent 50%),
+      radial-gradient(ellipse at 70% 80%, rgba(255,43,214,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at center, #0a0a12 0%, #000 80%);
+  }
+
+  button { font-family: inherit; color: inherit; background: none; border: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  input, select { font-family: inherit; color: inherit; background: transparent; }
+
+  .desk {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .desk-grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse at center, black 0%, transparent 70%);
+    -webkit-mask-image: radial-gradient(ellipse at center, black 0%, transparent 70%);
+  }
+  .desk-label {
+    position: fixed; top: 20px; left: 20px; z-index: 200;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--cyan);
+    text-shadow: 0 0 8px rgba(0,240,255,0.6);
+    font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .desk-label .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--magenta);
+    box-shadow: 0 0 8px var(--magenta);
+    animation: dotPulse 1.5s ease-in-out infinite;
+  }
+  .desk-help {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 200;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--dim); font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    text-align: center; pointer-events: none;
+  }
+  .desk-help kbd {
+    color: var(--cyan); border: 1px solid rgba(0,240,255,0.3); padding: 1px 6px; border-radius: 2px;
+    margin: 0 3px; text-shadow: 0 0 6px rgba(0,240,255,0.5);
+  }
+  .fullscreen-toggle {
+    position: fixed; top: 20px; right: 20px; z-index: 200;
+    border: 1px solid rgba(0,240,255,0.3);
+    color: var(--cyan);
+    background: rgba(0,240,255,0.05);
+    padding: 8px 14px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    border-radius: 3px;
+    text-shadow: 0 0 8px rgba(0,240,255,0.5);
+  }
+  .fullscreen-toggle:hover {
+    background: rgba(0,240,255,0.12);
+    box-shadow: 0 0 12px rgba(0,240,255,0.3);
+  }
+
+  .phone-scaler { transform-origin: center center; }
+
+  .screen {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(ellipse at center, #060610 0%, #000 80%);
+    color: var(--fg);
+    position: relative;
+    overflow: hidden;
+    padding-top: 56px;
+    padding-bottom: 34px;
+  }
+
+  .screen-grid {
+    position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(ellipse at center, black 20%, transparent 90%);
+    -webkit-mask-image: radial-gradient(ellipse at center, black 20%, transparent 90%);
+  }
+  .screen-scan {
+    position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(255,255,255,0.022) 0px,
+      rgba(255,255,255,0.022) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    mix-blend-mode: overlay;
+  }
+  .screen-scan::after {
+    content: ""; position: absolute; left: 0; right: 0; height: 90px;
+    top: -90px;
+    background: linear-gradient(to bottom, transparent, rgba(0,240,255,0.08), transparent);
+    animation: scanSweep 7s linear infinite;
+  }
+  @keyframes scanSweep { 0% { transform: translateY(0); } 100% { transform: translateY(950px); } }
+  .screen-noise {
+    position: absolute; inset: 0; pointer-events: none; z-index: 2;
+    opacity: 0.04;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/></svg>");
+  }
+
+  .app {
+    position: relative; z-index: 5;
+    height: 100%;
+    display: flex; flex-direction: column;
+    padding: 12px 14px 8px;
+    gap: 10px;
+  }
+
+  .brand {
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--cyan);
+    text-shadow: 0 0 6px rgba(0,240,255,0.5);
+    font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
+  }
+  .brand-left { display: flex; align-items: center; gap: 8px; }
+  .brand-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--magenta);
+    box-shadow: 0 0 8px var(--magenta), 0 0 16px rgba(255,43,214,0.6);
+    animation: dotPulse 1.5s ease-in-out infinite;
+  }
+  @keyframes dotPulse {
+    0%, 100% { opacity: 0.4; transform: scale(0.85); }
+    50% { opacity: 1; transform: scale(1.1); }
+  }
+  .brand-meta { color: var(--dim); font-size: 9.5px; }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    padding: 3px;
+    background: rgba(255,255,255,0.025);
+    border: 1px solid rgba(0,240,255,0.18);
+    border-radius: 4px;
+  }
+  .tab {
+    padding: 8px 4px;
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--dim);
+    border-radius: 2px;
+    transition: color 0.18s, background 0.18s, text-shadow 0.18s;
+    position: relative;
+    font-family: inherit;
+    font-weight: 700;
+  }
+  .tab:hover { color: var(--fg); }
+  .tab.active {
+    color: var(--cyan);
+    background: rgba(0,240,255,0.08);
+    text-shadow: 0 0 8px rgba(0,240,255,0.7);
+  }
+  .tab.active::before {
+    content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 1px;
+    background: var(--cyan); box-shadow: 0 0 8px var(--cyan);
+  }
+
+  .stage {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 10px;
+  }
+
+  .status-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+  .status-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .status-cell.right { align-items: flex-end; text-align: right; }
+  .status-cell.center { align-items: center; text-align: center; }
+  .status-label {
+    font-size: 9px; letter-spacing: 0.25em; color: var(--dim); text-transform: uppercase;
+  }
+  .status-value {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 16px; color: var(--fg); letter-spacing: 0.08em;
+  }
+  .status-value.huge { font-size: 28px; font-weight: 700; }
+  .status-value.cyan { color: var(--cyan); text-shadow: 0 0 10px rgba(0,240,255,0.6); }
+  .status-value.magenta { color: var(--magenta); text-shadow: 0 0 10px rgba(255,43,214,0.6); }
+
+  .phase-badge {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 30px;
+    letter-spacing: 0.22em;
+    font-weight: 700;
+    text-transform: uppercase;
+    transition: color 0.2s, text-shadow 0.2s;
+  }
+  .phase-badge.work { color: var(--cyan); text-shadow: 0 0 14px rgba(0,240,255,0.8), 0 0 32px rgba(0,240,255,0.4); }
+  .phase-badge.rest { color: var(--magenta); text-shadow: 0 0 14px rgba(255,43,214,0.8), 0 0 32px rgba(255,43,214,0.4); }
+  .phase-badge.done { color: var(--warn); text-shadow: 0 0 14px rgba(255,212,0,0.7); }
+
+  .clock-wrap {
+    display: flex; align-items: center; justify-content: center;
+    position: relative; min-height: 0;
+  }
+  .clock {
+    font-family: 'Share Tech Mono', monospace;
+    font-weight: 700;
+    font-size: 108px;
+    line-height: 0.85;
+    letter-spacing: 0.01em;
+    color: var(--cyan);
+    text-shadow:
+      0 0 8px rgba(0,240,255,0.6),
+      0 0 22px rgba(0,240,255,0.45),
+      0 0 50px rgba(0,240,255,0.25);
+    display: flex; align-items: baseline;
+    user-select: none;
+    transition: color 0.2s, text-shadow 0.2s, transform 0.12s;
+  }
+  .clock.smaller { font-size: 86px; }
+  .clock.smallest { font-size: 64px; }
+  .clock.magenta {
+    color: var(--magenta);
+    text-shadow:
+      0 0 8px rgba(255,43,214,0.6),
+      0 0 22px rgba(255,43,214,0.45),
+      0 0 50px rgba(255,43,214,0.25);
+  }
+  .clock.warn {
+    color: var(--warn);
+    text-shadow: 0 0 8px rgba(255,212,0,0.7), 0 0 22px rgba(255,212,0,0.45);
+  }
+  .clock.dim { opacity: 0.5; }
+
+  .digit {
+    display: inline-block; width: 0.62em; text-align: center;
+    position: relative; perspective: 600px;
+  }
+  .digit-inner { display: inline-block; transform-origin: 50% 50%; }
+  .digit.flip .digit-inner { animation: flip 0.32s cubic-bezier(.6,.05,.4,1); }
+  @keyframes flip {
+    0%   { transform: rotateX(0deg);   opacity: 1; }
+    49%  { transform: rotateX(90deg);  opacity: 0.2; }
+    50%  { transform: rotateX(-90deg); opacity: 0.2; }
+    100% { transform: rotateX(0deg);   opacity: 1; }
+  }
+  .colon {
+    display: inline-block; width: 0.32em; text-align: center;
+    transform: translateY(-0.05em);
+  }
+  .colon.blink { animation: blinkColon 1s steps(2, end) infinite; }
+  @keyframes blinkColon { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0.25; } }
+
+  .pulse-1s { animation: pulseSec 1s ease-out infinite; }
+  @keyframes pulseSec {
+    0%   { transform: scale(1.000); }
+    8%   { transform: scale(1.015); }
+    25%  { transform: scale(1.000); }
+    100% { transform: scale(1.000); }
+  }
+
+  .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+  @keyframes shake {
+    10%, 90% { transform: translate3d(-1px, 0, 0); }
+    20%, 80% { transform: translate3d(2px, 0, 0); }
+    30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+    40%, 60% { transform: translate3d(4px, 0, 0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .digit.flip .digit-inner,
+    .pulse-1s, .shake, .colon.blink, .brand-dot, .screen-scan::after {
+      animation: none !important;
+    }
+    .clock { transition: none !important; }
+  }
+
+  .controls-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .controls { display: grid; gap: 8px; grid-template-columns: 2fr 1fr; }
+  .btn {
+    position: relative;
+    padding: 16px 8px;
+    font-size: 14px; letter-spacing: 0.22em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: var(--fg);
+    background: rgba(255,255,255,0.02);
+    border: 1px solid rgba(0,240,255,0.25);
+    border-radius: 4px;
+    transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.06s;
+    text-shadow: 0 0 6px rgba(255,255,255,0.2);
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary {
+    color: var(--cyan); border-color: var(--cyan);
+    background: rgba(0,240,255,0.06);
+    box-shadow: 0 0 14px rgba(0,240,255,0.3), inset 0 0 14px rgba(0,240,255,0.1);
+    text-shadow: 0 0 10px rgba(0,240,255,0.8);
+  }
+  .btn.primary.running {
+    color: var(--warn); border-color: var(--warn);
+    background: rgba(255,212,0,0.04);
+    box-shadow: 0 0 14px rgba(255,212,0,0.25), inset 0 0 14px rgba(255,212,0,0.08);
+    text-shadow: 0 0 10px rgba(255,212,0,0.7);
+  }
+  .btn.warn {
+    color: var(--magenta); border-color: var(--magenta);
+    background: rgba(255,43,214,0.05);
+    box-shadow: 0 0 12px rgba(255,43,214,0.25), inset 0 0 12px rgba(255,43,214,0.08);
+    text-shadow: 0 0 8px rgba(255,43,214,0.6);
+  }
+
+  .config {
+    display: flex; flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center; align-items: center;
+    padding: 8px;
+    border: 1px solid rgba(0,240,255,0.15);
+    border-radius: 4px;
+    background: rgba(0,240,255,0.02);
+  }
+  .config.disabled { opacity: 0.4; pointer-events: none; }
+  .field {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 6px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 3px;
+    background: rgba(255,255,255,0.02);
+  }
+  .field label {
+    font-size: 9px; letter-spacing: 0.2em; color: var(--dim); text-transform: uppercase;
+  }
+  .field input {
+    width: 36px;
+    border: none;
+    border-bottom: 1px solid rgba(0,240,255,0.4);
+    color: var(--cyan); text-align: center;
+    font-size: 14px; font-weight: 700;
+    padding: 1px 0; outline: none;
+    text-shadow: 0 0 8px rgba(0,240,255,0.5);
+  }
+  .field input:focus {
+    border-bottom-color: var(--magenta);
+    color: var(--magenta);
+    text-shadow: 0 0 8px rgba(255,43,214,0.6);
+  }
+  .field input::-webkit-outer-spin-button,
+  .field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .field input[type="number"] { -moz-appearance: textfield; }
+  .field-btn {
+    padding: 2px 6px; font-size: 14px;
+    border: 1px solid rgba(0,240,255,0.3);
+    color: var(--cyan); border-radius: 2px;
+    background: rgba(0,240,255,0.05);
+    line-height: 1; min-width: 22px;
+  }
+  .field-btn:active { background: rgba(0,240,255,0.15); }
+
+  .round-btn {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    width: 100%;
+    padding: 12px 16px;
+    border: 1px solid var(--magenta);
+    border-radius: 4px;
+    background: rgba(255,43,214,0.06);
+    color: var(--magenta);
+    text-shadow: 0 0 10px rgba(255,43,214,0.6);
+    box-shadow: 0 0 14px rgba(255,43,214,0.25), inset 0 0 14px rgba(255,43,214,0.08);
+  }
+  .round-btn:active { background: rgba(255,43,214,0.18); }
+  .round-btn .num {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 36px; font-weight: 700; line-height: 1;
+  }
+  .round-btn .lbl {
+    font-size: 9px; letter-spacing: 0.3em;
+    color: var(--magenta-soft);
+    display: flex; flex-direction: column; align-items: flex-start;
+  }
+  .round-btn .lbl .sub { color: var(--dim); margin-top: 2px; }
+  .round-btn .plus { margin-left: auto; font-size: 24px; opacity: 0.7; }
+
+  .splits-row {
+    display: flex; flex-direction: column; gap: 6px;
+    max-height: 120px; min-height: 0;
+  }
+  .splits-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 9px; letter-spacing: 0.3em; color: var(--dim); text-transform: uppercase;
+  }
+  .splits-head .clear {
+    color: var(--magenta); border: none; padding: 2px 6px;
+    font-family: inherit; font-size: 9px; letter-spacing: 0.2em;
+    text-shadow: 0 0 6px rgba(255,43,214,0.4);
+  }
+  .splits {
+    flex: 1; min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding-right: 2px;
+  }
+  .splits::-webkit-scrollbar { width: 4px; }
+  .splits::-webkit-scrollbar-thumb { background: rgba(0,240,255,0.3); border-radius: 2px; }
+  .split {
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: 4px 8px;
+    border: 1px solid rgba(0,240,255,0.18);
+    border-radius: 3px;
+    background: rgba(0,240,255,0.03);
+    font-family: 'Share Tech Mono', monospace;
+  }
+  .split .idx { color: var(--dim); font-size: 9px; letter-spacing: 0.2em; }
+  .split .t { color: var(--cyan); font-size: 13px; text-shadow: 0 0 6px rgba(0,240,255,0.4); }
+  .split .d { color: var(--magenta); font-size: 10px; text-shadow: 0 0 6px rgba(255,43,214,0.3); }
+
+  .done-banner {
+    text-align: center;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--warn);
+    text-shadow: 0 0 12px rgba(255,212,0,0.8);
+    font-size: 18px; letter-spacing: 0.3em;
+    padding: 6px;
+    border: 1px solid rgba(255,212,0,0.4);
+    border-radius: 3px;
+    background: rgba(255,212,0,0.04);
+    text-transform: uppercase;
+  }
+
+  .desk.fullscreen .phone-scaler { display: none; }
+  .desk.fullscreen .screen-full { display: flex; }
+  .screen-full { display: none; }
+
+  .desk.fullscreen { background: #000; }
+  .desk.fullscreen .desk-label,
+  .desk.fullscreen .desk-grid { display: none; }
+  .screen-full {
+    position: fixed; inset: 0; z-index: 100;
+    background: radial-gradient(ellipse at center, #060610 0%, #000 80%);
+    flex-direction: column;
+  }
+  .desk.fullscreen .desk-help { display: none; }
+  .screen-full > .screen { width: 100%; height: 100%; padding-top: 0; padding-bottom: 0; }
+  .screen-full .clock { font-size: min(40vh, 30vw); }
+  .screen-full .clock.smaller { font-size: min(28vh, 22vw); }
+  .screen-full .clock.smallest { font-size: min(22vh, 18vw); }
+  .screen-full .app {
+    padding-top: max(24px, var(--safe-top));
+    padding-bottom: max(20px, var(--safe-bottom));
+    padding-left: max(24px, var(--safe-left));
+    padding-right: max(24px, var(--safe-right));
+    gap: 16px;
+  }
+  .screen-full .tabs { max-width: 720px; margin: 0 auto; }
+  .screen-full .tab { font-size: 13px; padding: 12px 8px; letter-spacing: 0.2em; }
+  .screen-full .status-value.huge { font-size: 48px; }
+  .screen-full .phase-badge { font-size: 64px; }
+  .screen-full .controls { max-width: 720px; margin: 0 auto; width: 100%; }
+  .screen-full .btn { padding: 22px 12px; font-size: 18px; }
+  .screen-full .config { max-width: 720px; margin: 0 auto; width: 100%; }
+  .screen-full .splits-row { max-width: 720px; margin: 0 auto; width: 100%; max-height: 200px; }
+  .screen-full .round-btn { max-width: 720px; margin: 0 auto; }
+  .screen-full .screen { padding: 0; }
+
+  /* When installed as a PWA, hide the desktop chrome */
+  @media (display-mode: standalone) {
+    .desk-label, .desk-help, .fullscreen-toggle { display: none !important; }
+  }
+</style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin></script>
+
+  <script type="text/babel" data-presets="react">
+    // ====================================================================
+    // iOS device frame — desktop preview only
+    // ====================================================================
+    function IOSStatusBar({ dark = false, time = '9:41' }) {
+      const c = dark ? '#fff' : '#000';
+      return (
+        <div style={{
+          display: 'flex', gap: 154, alignItems: 'center', justifyContent: 'center',
+          padding: '21px 24px 19px', boxSizing: 'border-box',
+          position: 'relative', zIndex: 20, width: '100%',
+        }}>
+          <div style={{ flex: 1, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 1.5 }}>
+            <span style={{ fontFamily: '-apple-system, "SF Pro", system-ui', fontWeight: 590, fontSize: 17, lineHeight: '22px', color: c }}>{time}</span>
+          </div>
+          <div style={{ flex: 1, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, paddingTop: 1, paddingRight: 1 }}>
+            <svg width="19" height="12" viewBox="0 0 19 12">
+              <rect x="0" y="7.5" width="3.2" height="4.5" rx="0.7" fill={c}/>
+              <rect x="4.8" y="5" width="3.2" height="7" rx="0.7" fill={c}/>
+              <rect x="9.6" y="2.5" width="3.2" height="9.5" rx="0.7" fill={c}/>
+              <rect x="14.4" y="0" width="3.2" height="12" rx="0.7" fill={c}/>
+            </svg>
+            <svg width="17" height="12" viewBox="0 0 17 12">
+              <path d="M8.5 3.2C10.8 3.2 12.9 4.1 14.4 5.6L15.5 4.5C13.7 2.7 11.2 1.5 8.5 1.5C5.8 1.5 3.3 2.7 1.5 4.5L2.6 5.6C4.1 4.1 6.2 3.2 8.5 3.2Z" fill={c}/>
+              <path d="M8.5 6.8C9.9 6.8 11.1 7.3 12 8.2L13.1 7.1C11.8 5.9 10.2 5.1 8.5 5.1C6.8 5.1 5.2 5.9 3.9 7.1L5 8.2C5.9 7.3 7.1 6.8 8.5 6.8Z" fill={c}/>
+              <circle cx="8.5" cy="10.5" r="1.5" fill={c}/>
+            </svg>
+            <svg width="27" height="13" viewBox="0 0 27 13">
+              <rect x="0.5" y="0.5" width="23" height="12" rx="3.5" stroke={c} strokeOpacity="0.35" fill="none"/>
+              <rect x="2" y="2" width="20" height="9" rx="2" fill={c}/>
+              <path d="M25 4.5V8.5C25.8 8.2 26.5 7.2 26.5 6.5C26.5 5.8 25.8 4.8 25 4.5Z" fill={c} fillOpacity="0.4"/>
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    function IOSDevice({ children, width = 402, height = 874, dark = false }) {
+      return (
+        <div style={{
+          width, height, borderRadius: 48, overflow: 'hidden',
+          position: 'relative', background: dark ? '#000' : '#F2F2F7',
+          boxShadow: '0 40px 80px rgba(0,0,0,0.18), 0 0 0 1px rgba(0,0,0,0.12)',
+          fontFamily: '-apple-system, system-ui, sans-serif',
+          WebkitFontSmoothing: 'antialiased',
+        }}>
+          <div style={{
+            position: 'absolute', top: 11, left: '50%', transform: 'translateX(-50%)',
+            width: 126, height: 37, borderRadius: 24, background: '#000', zIndex: 50,
+          }} />
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 }}>
+            <IOSStatusBar dark={dark} />
+          </div>
+          <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ flex: 1, overflow: 'auto' }}>{children}</div>
+          </div>
+          <div style={{
+            position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 60,
+            height: 34, display: 'flex', justifyContent: 'center', alignItems: 'flex-end',
+            paddingBottom: 8, pointerEvents: 'none',
+          }}>
+            <div style={{
+              width: 139, height: 5, borderRadius: 100,
+              background: dark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.25)',
+            }} />
+          </div>
+        </div>
+      );
+    }
+
+    // ====================================================================
+    // Audio + wake lock helpers
+    // ====================================================================
+    const audioCtxRef = { current: null };
+    function getAudioCtx() {
+      if (!audioCtxRef.current) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtxRef.current = new Ctx();
+      }
+      if (audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      return audioCtxRef.current;
+    }
+
+    function playTone({ freq = 880, duration = 0.12, type = 'sine', gain = 0.18, attack = 0.005, release = 0.06 } = {}) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
+      g.gain.setValueAtTime(gain, t0 + duration);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration + release);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + duration + release + 0.02);
+    }
+
+    window.beepShort = () => playTone({ freq: 880, duration: 0.09, type: 'square', gain: 0.14 });
+    window.beepLong  = () => {
+      playTone({ freq: 1320, duration: 0.32, type: 'sawtooth', gain: 0.16, release: 0.12 });
+      setTimeout(() => playTone({ freq: 1760, duration: 0.22, type: 'sine', gain: 0.12, release: 0.18 }), 120);
+    };
+    window.beepGo = () => playTone({ freq: 1760, duration: 0.45, type: 'square', gain: 0.18, release: 0.2 });
+    window.beepDone = () => {
+      [1320, 990, 660].forEach((f, i) => setTimeout(() => playTone({ freq: f, duration: 0.18, type: 'sine', gain: 0.16 }), i * 160));
+    };
+
+    window.__wakeLock = null;
+    window.acquireWakeLock = async () => {
+      try {
+        if ('wakeLock' in navigator && !window.__wakeLock) {
+          window.__wakeLock = await navigator.wakeLock.request('screen');
+          window.__wakeLock.addEventListener('release', () => { window.__wakeLock = null; });
+        }
+      } catch (e) {}
+    };
+    window.releaseWakeLock = async () => {
+      try {
+        if (window.__wakeLock) { await window.__wakeLock.release(); window.__wakeLock = null; }
+      } catch (e) {}
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && window.__shouldWake) {
+        window.acquireWakeLock();
+      }
+    });
+
+    // ====================================================================
+    // Clock helpers
+    // ====================================================================
+    const { useEffect, useRef, useState, useMemo, useCallback } = React;
+
+    function pad2(n) { return String(Math.max(0, Math.floor(n))).padStart(2, '0'); }
+
+    function formatTime(ms, { showCs = false, allowHours = true } = {}) {
+      const totalSec = Math.max(0, ms) / 1000;
+      const hours = Math.floor(totalSec / 3600);
+      const mins  = Math.floor((totalSec % 3600) / 60);
+      const secs  = Math.floor(totalSec % 60);
+      const cs    = Math.floor((Math.max(0, ms) % 1000) / 10);
+      const main = (allowHours && hours > 0)
+        ? `${pad2(hours)}:${pad2(mins)}:${pad2(secs)}`
+        : `${pad2(Math.floor(totalSec / 60))}:${pad2(secs)}`;
+      return showCs ? `${main}.${pad2(cs)}` : main;
+    }
+
+    function Digit({ ch }) {
+      const [animKey, setAnimKey] = useState(0);
+      const prev = useRef(ch);
+      useEffect(() => {
+        if (prev.current !== ch) {
+          prev.current = ch;
+          setAnimKey(k => k + 1);
+        }
+      }, [ch]);
+      return (
+        <span className="digit flip" key={animKey}>
+          <span className="digit-inner">{ch}</span>
+        </span>
+      );
+    }
+
+    function ClockDigits({ text, blinkColon = false }) {
+      return (
+        <>
+          {text.split('').map((ch, i) => {
+            if (ch === ':') return <span key={i} className={`colon ${blinkColon ? 'blink' : ''}`}>:</span>;
+            if (ch === '.') return <span key={i} className="colon">.</span>;
+            return <Digit ch={ch} key={i + '-' + ch} />;
+          })}
+        </>
+      );
+    }
+
+    function useTicker(running, onFrame) {
+      const rafRef = useRef(0);
+      const onFrameRef = useRef(onFrame);
+      onFrameRef.current = onFrame;
+      useEffect(() => {
+        if (!running) return;
+        let cancelled = false;
+        const tick = () => {
+          if (cancelled) return;
+          onFrameRef.current(performance.now());
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
+        return () => { cancelled = true; cancelAnimationFrame(rafRef.current); };
+      }, [running]);
+    }
+
+    function NumField({ label, value, set, min = 0, max = 999, step = 1 }) {
+      const clamp = (v) => Math.max(min, Math.min(max, v));
+      return (
+        <div className="field">
+          <label>{label}</label>
+          <button className="btn" style={{padding:'2px 8px', fontSize:14, letterSpacing:0, minWidth:0}}
+            onClick={() => set(clamp(value - step))}>−</button>
+          <input type="number" inputMode="numeric" value={value}
+            onChange={(e) => {
+              const v = parseInt(e.target.value, 10);
+              if (!isNaN(v)) set(clamp(v));
+              else if (e.target.value === '') set(min);
+            }}
+          />
+          <button className="btn" style={{padding:'2px 8px', fontSize:14, letterSpacing:0, minWidth:0}}
+            onClick={() => set(clamp(value + step))}>+</button>
+        </div>
+      );
+    }
+
+    // ====================================================================
+    // Modes
+    // ====================================================================
+    function ModeAMRAP({ running, onToggleRunning, onReset, onRequestShake, reduceMotion, capMin, capSec, setCapMin, setCapSec }) {
+      const capMs = (capMin * 60 + capSec) * 1000;
+      const [elapsed, setElapsed] = useState(0);
+      const [rounds, setRounds] = useState(0);
+      const startRef = useRef(0);
+      const baseRef = useRef(0);
+      const remaining = Math.max(0, capMs - elapsed);
+      const beepedRef = useRef(new Set());
+      const finishedRef = useRef(false);
+
+      useEffect(() => {
+        if (!running) { setElapsed(0); baseRef.current = 0; beepedRef.current.clear(); finishedRef.current = false; }
+      }, [capMs, running]);
+
+      useEffect(() => {
+        if (onReset) onReset.current = () => {
+          setElapsed(0); setRounds(0);
+          baseRef.current = 0;
+          beepedRef.current.clear();
+          finishedRef.current = false;
+        };
+      }, [onReset]);
+
+      useTicker(running, (now) => {
+        const ms = baseRef.current + (now - startRef.current);
+        setElapsed(ms);
+        const remSec = Math.ceil((capMs - ms) / 1000);
+        if ([3, 2, 1].includes(remSec) && !beepedRef.current.has('cd-' + remSec)) {
+          beepedRef.current.add('cd-' + remSec);
+          window.beepShort();
+        }
+        if (ms >= capMs && !finishedRef.current) {
+          finishedRef.current = true;
+          window.beepDone();
+          if (!reduceMotion && onRequestShake) onRequestShake();
+          onToggleRunning(false);
+        }
+      });
+
+      useEffect(() => {
+        if (running) { startRef.current = performance.now(); }
+        else { baseRef.current = elapsed; }
+      }, [running]);
+
+      const done = remaining <= 0;
+      const lastTen = remaining <= 10000 && remaining > 0 && running;
+      const text = formatTime(remaining);
+
+      return (
+        <>
+          <div className="status-row">
+            <div className="status-cell">
+              <div className="status-label">Mode</div>
+              <div className="status-value cyan">AMRAP</div>
+            </div>
+            <div className="status-cell center">
+              <div className="status-label">Cap</div>
+              <div className="status-value">{pad2(capMin)}:{pad2(capSec)}</div>
+            </div>
+            <div className="status-cell right">
+              <div className="status-label">Remaining</div>
+              <div className="status-value magenta">{Math.round((1 - elapsed / capMs) * 100)}%</div>
+            </div>
+          </div>
+
+          <div className="clock-wrap">
+            <div className={`clock ${done ? 'warn' : (lastTen ? 'magenta pulse-1s' : '')}`}>
+              <ClockDigits text={text} blinkColon={running} />
+            </div>
+          </div>
+
+          <div className="controls-wrap">
+            {done && <div className="done-banner">⌬ Time ⌬ {rounds} Rounds</div>}
+            <button className="round-btn" onClick={() => { setRounds(r => r + 1); window.beepShort(); }}>
+              <div className="num">{rounds}</div>
+              <div className="lbl">Rounds<span className="sub">tap to add</span></div>
+              <div className="plus">+</div>
+            </button>
+            <div className={`config ${running ? 'disabled' : ''}`}>
+              <NumField label="Min" value={capMin} set={setCapMin} max={120} />
+              <NumField label="Sec" value={capSec} set={setCapSec} max={59} />
+              <button className="field-btn" onClick={() => setRounds(Math.max(0, rounds - 1))} title="Round -">−R</button>
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    function ModeEMOM({ running, onToggleRunning, onReset, onRequestShake, reduceMotion, totalMin, setTotalMin, secPerRound, setSecPerRound }) {
+      const [elapsed, setElapsed] = useState(0);
+      const startRef = useRef(0);
+      const baseRef = useRef(0);
+      const beepedRef = useRef(new Set());
+      const finishedRef = useRef(false);
+
+      const roundMs = secPerRound * 1000;
+      const totalRounds = Math.max(1, Math.round((totalMin * 60) / secPerRound));
+      const totalMs = totalRounds * roundMs;
+      const currentRound = Math.min(totalRounds, Math.floor(elapsed / roundMs) + 1);
+      const inRound = elapsed % roundMs;
+      const remInRound = Math.max(0, roundMs - inRound);
+
+      useEffect(() => {
+        if (!running) { setElapsed(0); baseRef.current = 0; beepedRef.current.clear(); finishedRef.current = false; }
+      }, [roundMs, totalMs, running]);
+
+      useEffect(() => {
+        if (onReset) onReset.current = () => {
+          setElapsed(0); baseRef.current = 0;
+          beepedRef.current.clear(); finishedRef.current = false;
+        };
+      }, [onReset]);
+
+      useTicker(running, (now) => {
+        const ms = baseRef.current + (now - startRef.current);
+        setElapsed(ms);
+        const round = Math.floor(ms / roundMs);
+        const intoRound = ms % roundMs;
+        const remSec = Math.ceil((roundMs - intoRound) / 1000);
+        const key = `r${round}-cd${remSec}`;
+        if ([3,2,1].includes(remSec) && !beepedRef.current.has(key)) {
+          beepedRef.current.add(key);
+          window.beepShort();
+        }
+        if (round >= 1 && !beepedRef.current.has('t-' + round)) {
+          beepedRef.current.add('t-' + round);
+          if (round < totalRounds) {
+            window.beepLong();
+            if (!reduceMotion && onRequestShake) onRequestShake();
+          }
+        }
+        if (ms >= totalMs && !finishedRef.current) {
+          finishedRef.current = true;
+          window.beepDone();
+          if (!reduceMotion && onRequestShake) onRequestShake();
+          onToggleRunning(false);
+        }
+      });
+
+      useEffect(() => {
+        if (running) { startRef.current = performance.now(); }
+        else { baseRef.current = elapsed; }
+      }, [running]);
+
+      const done = elapsed >= totalMs;
+      const lastThree = remInRound <= 3000 && remInRound > 0 && running;
+      const text = formatTime(remInRound);
+
+      return (
+        <>
+          <div className="status-row">
+            <div className="status-cell">
+              <div className="status-label">Mode</div>
+              <div className="status-value cyan">EMOM</div>
+            </div>
+            <div className="status-cell center">
+              <div className="status-label">Round</div>
+              <div className="status-value huge magenta">
+                {done ? totalRounds : currentRound}<span style={{color:'var(--dim)', fontSize: 16, fontWeight: 400}}> / {totalRounds}</span>
+              </div>
+            </div>
+            <div className="status-cell right">
+              <div className="status-label">Total</div>
+              <div className="status-value">{formatTime(totalMs)}</div>
+            </div>
+          </div>
+
+          <div className="clock-wrap">
+            <div className={`clock ${done ? 'warn' : (lastThree ? 'magenta pulse-1s' : '')}`}>
+              <ClockDigits text={text} blinkColon={running} />
+            </div>
+          </div>
+
+          <div className="controls-wrap">
+            {done && <div className="done-banner">⌬ Workout Complete ⌬</div>}
+            <div className={`config ${running ? 'disabled' : ''}`}>
+              <NumField label="Total Min" value={totalMin} set={setTotalMin} min={1} max={120} />
+              <NumField label="Sec / Round" value={secPerRound} set={setSecPerRound} min={5} max={300} step={5} />
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    function ModeTabata({ running, onToggleRunning, onReset, onRequestShake, reduceMotion, workSec, restSec, totalRounds, setWorkSec, setRestSec, setTotalRounds }) {
+      const cycleMs = (workSec + restSec) * 1000;
+      const totalMs = cycleMs * totalRounds;
+      const [elapsed, setElapsed] = useState(0);
+      const startRef = useRef(0);
+      const baseRef = useRef(0);
+      const beepedRef = useRef(new Set());
+      const finishedRef = useRef(false);
+
+      useEffect(() => {
+        if (!running) { setElapsed(0); baseRef.current = 0; beepedRef.current.clear(); finishedRef.current = false; }
+      }, [cycleMs, totalMs, running]);
+
+      useEffect(() => {
+        if (onReset) onReset.current = () => {
+          setElapsed(0); baseRef.current = 0;
+          beepedRef.current.clear(); finishedRef.current = false;
+        };
+      }, [onReset]);
+
+      const phaseInfo = (ms) => {
+        if (ms >= totalMs) return { phase: 'done', round: totalRounds, rem: 0 };
+        const round = Math.floor(ms / cycleMs) + 1;
+        const intoCycle = ms % cycleMs;
+        if (intoCycle < workSec * 1000) {
+          return { phase: 'work', round, rem: workSec * 1000 - intoCycle };
+        }
+        return { phase: 'rest', round, rem: cycleMs - intoCycle };
+      };
+
+      useTicker(running, (now) => {
+        const ms = baseRef.current + (now - startRef.current);
+        setElapsed(ms);
+        const info = phaseInfo(ms);
+        const remSec = Math.ceil(info.rem / 1000);
+        const cdKey = `${info.phase}-${info.round}-${remSec}`;
+        if ([3,2,1].includes(remSec) && !beepedRef.current.has(cdKey)) {
+          beepedRef.current.add(cdKey);
+          window.beepShort();
+        }
+        const transKey = `${info.phase}-${info.round}-start`;
+        if (info.rem > (info.phase === 'work' ? workSec : restSec) * 1000 - 80 && !beepedRef.current.has(transKey) && ms > 50) {
+          beepedRef.current.add(transKey);
+          window.beepLong();
+          if (!reduceMotion && onRequestShake) onRequestShake();
+        }
+        if (ms >= totalMs && !finishedRef.current) {
+          finishedRef.current = true;
+          window.beepDone();
+          if (!reduceMotion && onRequestShake) onRequestShake();
+          onToggleRunning(false);
+        }
+      });
+
+      useEffect(() => {
+        if (running) { startRef.current = performance.now(); }
+        else { baseRef.current = elapsed; }
+      }, [running]);
+
+      const info = phaseInfo(elapsed);
+      const done = info.phase === 'done';
+      const isWork = info.phase === 'work';
+      const lastThree = info.rem <= 3000 && info.rem > 0 && running;
+      const text = formatTime(info.rem);
+      const clockCls = done ? 'warn' : (isWork ? '' : 'magenta');
+
+      return (
+        <>
+          <div className="status-row">
+            <div className="status-cell">
+              <div className="status-label">Mode</div>
+              <div className="status-value cyan">Tabata</div>
+            </div>
+            <div className="status-cell center">
+              <div className={`phase-badge ${info.phase}`}>{done ? 'DONE' : info.phase}</div>
+            </div>
+            <div className="status-cell right">
+              <div className="status-label">Round</div>
+              <div className="status-value huge">
+                {info.round}<span style={{color:'var(--dim)', fontSize: 14, fontWeight: 400}}> / {totalRounds}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="clock-wrap">
+            <div className={`clock smaller ${clockCls} ${lastThree ? 'pulse-1s' : ''}`}>
+              <ClockDigits text={text} blinkColon={running} />
+            </div>
+          </div>
+
+          <div className="controls-wrap">
+            {done && <div className="done-banner">⌬ {totalRounds} Rounds Complete ⌬</div>}
+            <div className={`config ${running ? 'disabled' : ''}`}>
+              <NumField label="Work" value={workSec} set={setWorkSec} min={5} max={600} step={5} />
+              <NumField label="Rest" value={restSec} set={setRestSec} min={0} max={600} step={5} />
+              <NumField label="Rounds" value={totalRounds} set={setTotalRounds} min={1} max={99} />
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    function ModeForTime({ running, onToggleRunning, onReset, onRequestShake, reduceMotion }) {
+      const [elapsed, setElapsed] = useState(0);
+      const [splits, setSplits] = useState([]);
+      const startRef = useRef(0);
+      const baseRef = useRef(0);
+      const elapsedRef = useRef(0);
+      elapsedRef.current = elapsed;
+
+      useEffect(() => {
+        if (onReset) onReset.current = () => {
+          setElapsed(0); setSplits([]); baseRef.current = 0;
+        };
+      }, [onReset]);
+
+      useTicker(running, (now) => {
+        const ms = baseRef.current + (now - startRef.current);
+        setElapsed(ms);
+      });
+
+      useEffect(() => {
+        if (running) { startRef.current = performance.now(); }
+        else { baseRef.current = elapsed; }
+      }, [running]);
+
+      const lap = () => {
+        const total = elapsedRef.current;
+        const last = splits.length ? splits[splits.length - 1].total : 0;
+        setSplits(s => [...s, { idx: s.length + 1, total, delta: total - last }]);
+        window.beepShort();
+      };
+
+      const text = formatTime(elapsed, { showCs: true });
+      const useSmaller = elapsed >= 3600000;
+
+      return (
+        <>
+          <div className="status-row">
+            <div className="status-cell">
+              <div className="status-label">Mode</div>
+              <div className="status-value cyan">For Time</div>
+            </div>
+            <div className="status-cell center">
+              <div className="status-label">Splits</div>
+              <div className="status-value huge magenta">{splits.length}</div>
+            </div>
+            <div className="status-cell right">
+              <div className="status-label">Best</div>
+              <div className="status-value">
+                {splits.length
+                  ? formatTime(Math.min(...splits.map(s => s.delta)), { showCs: true, allowHours: false })
+                  : '--:--.--'}
+              </div>
+            </div>
+          </div>
+
+          <div className="clock-wrap">
+            <div className={`clock ${useSmaller ? 'smallest' : 'smaller'}`}>
+              <ClockDigits text={text} blinkColon={running} />
+            </div>
+          </div>
+
+          <div className="controls-wrap">
+            <button className="round-btn" onClick={lap} disabled={!running && elapsed === 0}
+              style={!running && elapsed === 0 ? {opacity: 0.4} : {}}>
+              <div className="num">⌖</div>
+              <div className="lbl">Lap<span className="sub">tap to record split</span></div>
+              <div className="plus">+</div>
+            </button>
+            {splits.length > 0 && (
+              <div className="splits-row">
+                <div className="splits-head">
+                  <span>Splits · {splits.length}</span>
+                  <button className="clear" onClick={() => setSplits([])}>Clear</button>
+                </div>
+                <div className="splits">
+                  {[...splits].reverse().map(s => (
+                    <div className="split" key={s.idx}>
+                      <span className="idx">#{String(s.idx).padStart(2, '0')}</span>
+                      <span className="t">{formatTime(s.total, { showCs: true, allowHours: false })}</span>
+                      <span className="d">+{formatTime(s.delta, { showCs: true, allowHours: false })}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      );
+    }
+
+    // ====================================================================
+    // App shell
+    // ====================================================================
+    const TABS = [
+      { id: 'amrap',   label: 'AMRAP' },
+      { id: 'emom',    label: 'EMOM' },
+      { id: 'tabata',  label: 'Tabata' },
+      { id: 'fortime', label: 'For Time' },
+    ];
+
+    function useReducedMotion() {
+      const [r, setR] = useState(false);
+      useEffect(() => {
+        const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const update = () => setR(mq.matches);
+        update();
+        mq.addEventListener?.('change', update);
+        return () => mq.removeEventListener?.('change', update);
+      }, []);
+      return r;
+    }
+
+    function useFitScale(targetW, targetH, padding = 40) {
+      const [scale, setScale] = useState(1);
+      useEffect(() => {
+        const calc = () => {
+          const aw = window.innerWidth - padding * 2;
+          const ah = window.innerHeight - padding * 2;
+          const s = Math.min(aw / targetW, ah / targetH, 1.05);
+          setScale(s);
+        };
+        calc();
+        window.addEventListener('resize', calc);
+        return () => window.removeEventListener('resize', calc);
+      }, [targetW, targetH, padding]);
+      return scale;
+    }
+
+    function TimerApp() {
+      const [tab, setTab] = useState('amrap');
+      const [running, setRunning] = useState(false);
+      const [shakeKey, setShakeKey] = useState(0);
+      const reduceMotion = useReducedMotion();
+      const clockRef = useRef(null);
+
+      const [amrapMin, setAmrapMin] = useState(20);
+      const [amrapSec, setAmrapSec] = useState(0);
+      const [emomTotalMin, setEmomTotalMin] = useState(10);
+      const [emomSecPerRound, setEmomSecPerRound] = useState(60);
+      const [tabataWork, setTabataWork] = useState(20);
+      const [tabataRest, setTabataRest] = useState(10);
+      const [tabataRounds, setTabataRounds] = useState(8);
+
+      const resetRef = useRef(() => {});
+
+      useEffect(() => {
+        if (running) {
+          window.__shouldWake = true;
+          window.acquireWakeLock?.();
+        } else {
+          window.__shouldWake = false;
+          window.releaseWakeLock?.();
+        }
+      }, [running]);
+
+      const toggleRunning = (force) => {
+        setRunning(prev => {
+          const next = typeof force === 'boolean' ? force : !prev;
+          if (next) { window.beepGo?.(); }
+          return next;
+        });
+      };
+
+      const reset = () => {
+        setRunning(false);
+        if (resetRef.current) resetRef.current();
+      };
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (e.target.tagName === 'INPUT') return;
+          if (e.code === 'Space') { e.preventDefault(); toggleRunning(); }
+          else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); reset(); }
+          else if (e.key === '1') setTab('amrap');
+          else if (e.key === '2') setTab('emom');
+          else if (e.key === '3') setTab('tabata');
+          else if (e.key === '4') setTab('fortime');
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, []);
+
+      const requestShake = () => {
+        if (reduceMotion) return;
+        setShakeKey(k => k + 1);
+      };
+
+      useEffect(() => {
+        if (!shakeKey || !clockRef.current) return;
+        clockRef.current.classList.remove('shake');
+        void clockRef.current.offsetWidth;
+        clockRef.current.classList.add('shake');
+      }, [shakeKey]);
+
+      const setTabSafe = (t) => {
+        if (t === tab) return;
+        setRunning(false);
+        setTab(t);
+      };
+
+      const modeProps = {
+        running,
+        onToggleRunning: toggleRunning,
+        onReset: resetRef,
+        onRequestShake: requestShake,
+        reduceMotion,
+      };
+
+      return (
+        <div className="screen">
+          <div className="screen-grid"></div>
+          <div className="screen-scan"></div>
+          <div className="screen-noise"></div>
+
+          <div className="app">
+            <div className="brand">
+              <div className="brand-left">
+                <span className="brand-dot"></span>
+                <span>CFC // v1.0</span>
+              </div>
+              <div className="brand-meta">{running ? 'LIVE' : 'STBY'}</div>
+            </div>
+
+            <div className="tabs" role="tablist">
+              {TABS.map(t => (
+                <button key={t.id} className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTabSafe(t.id)}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="stage" ref={clockRef}>
+              {tab === 'amrap' && (
+                <ModeAMRAP {...modeProps}
+                  capMin={amrapMin} capSec={amrapSec}
+                  setCapMin={setAmrapMin} setCapSec={setAmrapSec} />
+              )}
+              {tab === 'emom' && (
+                <ModeEMOM {...modeProps}
+                  totalMin={emomTotalMin} setTotalMin={setEmomTotalMin}
+                  secPerRound={emomSecPerRound} setSecPerRound={setEmomSecPerRound} />
+              )}
+              {tab === 'tabata' && (
+                <ModeTabata {...modeProps}
+                  workSec={tabataWork} restSec={tabataRest} totalRounds={tabataRounds}
+                  setWorkSec={setTabataWork} setRestSec={setTabataRest} setTotalRounds={setTabataRounds} />
+              )}
+              {tab === 'fortime' && (
+                <ModeForTime {...modeProps} />
+              )}
+            </div>
+
+            <div className="controls">
+              <button className={`btn primary ${running ? 'running' : ''}`}
+                onClick={() => toggleRunning()}>
+                {running ? '⏸ Pause' : '▶ Start'}
+              </button>
+              <button className="btn warn" onClick={reset}>⟲ Reset</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function Root() {
+      // Detect PWA / mobile and auto-go-fullscreen.
+      // Desktop browser preview keeps the iPhone frame.
+      const initiallyFullscreen = useMemo(() => {
+        if (typeof window === 'undefined') return false;
+        const isStandalone =
+          window.matchMedia('(display-mode: standalone)').matches ||
+          window.navigator.standalone === true;
+        const isSmall = window.matchMedia('(max-width: 700px)').matches;
+        const isTouch = window.matchMedia('(pointer: coarse)').matches;
+        return isStandalone || (isSmall && isTouch);
+      }, []);
+
+      const [fullscreen, setFullscreen] = useState(initiallyFullscreen);
+      const scale = useFitScale(402, 874, 80);
+
+      return (
+        <div className={`desk ${fullscreen ? 'fullscreen' : ''}`}>
+          <div className="desk-grid"></div>
+          <div className="desk-label">
+            <span className="dot"></span>
+            <span>CrossFit Clock</span>
+          </div>
+
+          <button className="fullscreen-toggle" onClick={() => setFullscreen(f => !f)}>
+            {fullscreen ? '◱ Exit Fullscreen' : '◳ Fullscreen Gym Mode'}
+          </button>
+
+          <div className="phone-scaler" style={{ transform: `scale(${scale})` }}>
+            <IOSDevice width={402} height={874} dark={true}>
+              <TimerApp />
+            </IOSDevice>
+          </div>
+
+          <div className="screen-full">
+            {fullscreen && <TimerApp />}
+          </div>
+
+          <div className="desk-help">
+            <kbd>SPACE</kbd> start / pause &nbsp;·&nbsp; <kbd>R</kbd> reset &nbsp;·&nbsp; <kbd>1-4</kbd> switch mode
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<Root />);
+  </script>
+
+  <!-- Register service worker for offline support -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
